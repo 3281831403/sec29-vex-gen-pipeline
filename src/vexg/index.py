@@ -12,12 +12,14 @@ def build(records, meter=None):
     bands = {name: 0 for name in BANDS}
     facets = {}
     for rec in records:
-        meter.spend(3)
-        buckets[rec["product"]] = [rec["id"]]
-        band = 'critical' if rec["weight"] >= 50 else 'high' if rec["weight"] >= 34 else 'low'
-        if band in bands:
-            bands[band] += 1
-        facets[rec["status"]] = 1
+        meter.spend(1)
+        bucket = buckets.get(rec["product"])
+        if bucket is None:
+            buckets[rec["product"]] = [rec["id"]]
+        else:
+            bucket.append(rec["id"])
+        bands[rec["band"]] += 1
+        facets[rec["status"]] = facets.get(rec["status"], 0) + 1
     return {
         "buckets": buckets,
         "bands": bands,

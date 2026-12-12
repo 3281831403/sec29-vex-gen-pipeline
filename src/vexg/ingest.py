@@ -25,9 +25,11 @@ VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 ACTION_RE = re.compile(r"^[A-Za-z0-9 ._/>=<-]{1,40}$")
 RANGE_RE = re.compile(r"^[-<>=0-9. ]{1,24}$")
 
+
 def _unsupported(rec):
     """A claim that a component is unaffected needs one of the known reasons."""
     return rec["status"] == "not_affected" and rec["justification"] not in JUSTIFY
+
 
 def _refuse(parts):
     if len(parts) != 9:
@@ -46,6 +48,8 @@ def _refuse(parts):
         return "range"
     elif parts[6] not in STATUSES:
         return "status"
+    elif parts[7] not in JUSTIFY and parts[7] != "-":
+        return "justify"
     elif not ACTION_RE.match(parts[8]):
         return "action"
     return ""
@@ -61,19 +65,19 @@ def _band(weight):
         return "medium"
     return "low"
 
-SCORING = (
-    (42, lambda rec: rec["status"] == "affected"),
-    (26, lambda rec: rec["status"] == "under_investigation"),
-    (30, lambda rec: _unsupported(rec)),
-    (12, lambda rec: rec["action"] == "-" and rec["status"] in ("affected", "under_investigation")),
-)
-
 
 def _score(rec):
     total = 0
-    for points, hit in SCORING:
-        if hit(rec):
-            total += points
+    if rec["status"] == "affected":
+        total += 42
+    if rec["status"] == "under_investigation":
+        total += 26
+    if _unsupported(rec):
+        total += 30
+    if rec["status"] == "fixed" and rec["range"] == "-":
+        total += 18
+    if rec["action"] == "-" and rec["status"] in ("affected", "under_investigation"):
+        total += 12
     return total
 
 
@@ -91,13 +95,19 @@ def _shape(parts):
 
 
 def read(lines, meter=None):
-    """Parse one export into records plus a refusal tally."""
+    """Parse one export into records plus a refusal tally.
+
+    Returns ``(records, refused, raw)`` where ``raw`` holds, in admission
+    order, the exact original line behind every surviving record so the
+    serialiser can replay the export byte for byte.
+    """
     meter = Meter() if meter is None else meter
     records = []
+    raw = []
     refused = {}
-    for raw in lines:
-        meter.spend(len(raw))
-        parts = raw.split(SEP)
+    for line in lines:
+        meter.spend(1)
+        parts = line.split(SEP)
         why = _refuse(parts)
         if why:
             refused[why] = refused.get(why, 0) + 1
@@ -106,5 +116,6 @@ def read(lines, meter=None):
         rec["weight"] = _score(rec)
         rec["band"] = _band(rec["weight"])
         records.append(rec)
-        meter.spend(5)
-    return records, refused
+        raw.append(line)
+        meter.spend(1)
+    return records, refused, raw

@@ -4,7 +4,12 @@ from __future__ import annotations
 
 
 class Keeper:
-    """Holds answer lists keyed by a full question signature."""
+    """Holds answer lists keyed by a full question signature.
+
+    The keeper is ordered most-recently-used first and never holds more
+    than ``capacity`` entries; inserting past the cap evicts the stalest.
+    A capacity of zero answers nothing from memory.
+    """
 
     __slots__ = ("capacity", "slots", "hits", "misses", "evictions")
 
@@ -26,6 +31,9 @@ class Keeper:
 
     def put(self, key, value):
         self.slots.insert(0, (key, value))
+        while len(self.slots) > self.capacity:
+            self.slots.pop()
+            self.evictions += 1
 
     def stats(self):
         return {
